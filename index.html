@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgriScan – Farm-to-Fork Transparency</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --green-deep: #1a3a2a;
+    --green-mid: #2d6a4f;
+    --green-bright: #52b788;
+    --green-light: #b7e4c7;
+    --green-pale: #d8f3dc;
+    --gold: #e9c46a;
+    --cream: #fefae0;
+    --dark: #0d1f17;
+    --text: #1b2d22;
+    --text-soft: #4a7060;
+    --purple-phonepe: #673ab7;
+  }
+
+  html { scroll-behavior: smooth; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--text); overflow-x: hidden; }
+
+  /* --- ANIMATIONS --- */
+  @keyframes scanMove { 0% { top: 0%; } 100% { top: 100%; } }
+  @keyframes pulse { 
+    0% { transform: translateX(-50%) scale(1); box-shadow: 0 0 0 0 rgba(103, 58, 183, 0.7); }
+    70% { transform: translateX(-50%) scale(1.05); box-shadow: 0 0 0 15px rgba(103, 58, 183, 0); }
+    100% { transform: translateX(-50%) scale(1); box-shadow: 0 0 0 0 rgba(103, 58, 183, 0); }
+  }
+
+  .reveal { opacity: 0; transform: translateY(20px); transition: all 0.6s ease-out; }
+  .reveal.active { opacity: 1; transform: translateY(0); }
+
+  /* NAVIGATION */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.2rem 5%; background: rgba(26,58,42,0.95);
+    backdrop-filter: blur(12px); border-bottom: 1px solid rgba(82,183,136,0.2);
+  }
+  .nav-logo { font-family: 'Playfair Display', serif; font-size: 1.6rem; font-weight: 900; color: var(--green-bright); }
+  .nav-logo span { color: var(--gold); }
+
+  /* HERO */
+  section { padding: 6rem 5%; }
+  .hero { min-height: 90vh; background: var(--green-deep); display: flex; align-items: center; position: relative; overflow: hidden; }
+  .hero-content { position: relative; z-index: 2; max-width: 750px; }
+  .hero h1 { font-family: 'Playfair Display', serif; font-size: clamp(2.5rem, 5vw, 4.5rem); color: #fff; line-height: 1.1; margin-bottom: 1.5rem; }
+  .hero h1 em { color: var(--gold); font-style: normal; }
+  .hero p { color: rgba(183,228,199,0.8); margin-bottom: 2rem; font-size: 1.1rem; max-width: 600px; }
+
+  /* ADMIN PANEL */
+  #admin-panel { background: #fff; border-radius: 40px 40px 0 0; margin-top: -50px; position: relative; z-index: 5; }
+  .admin-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 3rem; margin-top: 2rem; }
+  .admin-form { background: #f9fbf9; padding: 2.5rem; border-radius: 24px; border: 1px solid var(--green-light); }
+  
+  .form-group { margin-bottom: 1.5rem; }
+  .form-group label { display: block; font-weight: 600; margin-bottom: 0.5rem; color: var(--green-deep); font-size: 0.9rem; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 0.9rem; border: 1.5px solid #e0e0e0; border-radius: 12px; font-family: inherit; font-size: 1rem;
+    transition: border-color 0.3s;
+  }
+  .form-group input:focus { outline: none; border-color: var(--green-mid); }
+
+  .qr-display {
+    background: var(--green-pale); border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem;
+    border: 2px dashed var(--green-mid);
+  }
+
+  /* SCANNER UI */
+  .scanner-fab {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: var(--purple-phonepe); color: white; padding: 16px 32px;
+    border-radius: 50px; display: flex; align-items: center; gap: 12px;
+    font-weight: 700; cursor: pointer; z-index: 999; animation: pulse 2s infinite;
+  }
+
+  #cameraOverlay {
+    position: fixed; inset: 0; background: #000; z-index: 2000;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #reader { width: 90%; max-width: 400px; border-radius: 20px; overflow: hidden; border: 4px solid var(--gold); position: relative; }
+  #reader::after {
+    content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 4px;
+    background: var(--gold); box-shadow: 0 0 15px var(--gold); animation: scanMove 2.5s linear infinite; z-index: 10;
+  }
+
+  /* RESULT MODAL */
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+    display: none; align-items: center; justify-content: center; z-index: 3000; padding: 20px;
+  }
+  .modal-content {
+    background: white; padding: 2.5rem; border-radius: 30px; max-width: 480px; width: 100%; position: relative;
+    transform: scale(0.9); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .modal.show .modal-content { transform: scale(1); }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 50px; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; margin-bottom: 10px; }
+
+  /* UI UTILS */
+  .section-label { color: var(--green-mid); font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; font-size: 0.8rem; }
+  .section-title { font-family: 'Playfair Display', serif; font-size: 2.8rem; color: var(--green-deep); margin-bottom: 1.5rem; }
+  .btn-primary { background: var(--green-mid); color: white; border: none; padding: 1.2rem; border-radius: 12px; font-weight: 700; width: 100%; cursor: pointer; transition: 0.3s; }
+  .btn-primary:hover { background: var(--green-deep); transform: translateY(-2px); }
+
+  @media (max-width: 800px) { .admin-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Agri<span>Scan</span></div>
+</nav>
+
+<section class="hero">
+  <div class="hero-content reveal">
+    <h1>Transparent <em>Harvest</em>: Know Your Food's Journey</h1>
+    <p>Empowering consumers with 100% traceability. Scan any product QR to see real-time data on farm origin, harvest quality, and supply chain integrity.</p>
+    <a href="#admin-panel" style="color:var(--gold); text-decoration:none; font-weight:700;">↓ Start Transparency Log</a>
+  </div>
+</section>
+
+<section id="admin-panel" class="reveal">
+  <span class="section-label">Logistics & Supply Chain</span>
+  <h2 class="section-title">Product <span>Passport Generator</span></h2>
+  
+  <div class="admin-grid">
+    <div class="admin-form">
+      <div class="form-group">
+        <label>Product Variety & Farm Name</label>
+        <input type="text" id="fName" placeholder="e.g. Nagpur Oranges - Green Valley Farms">
+      </div>
+      
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px;">
+        <div class="form-group">
+            <label>Quality Grade</label>
+            <select id="fGrade">
+              <option value="Premium (A+)">Premium (A+)</option>
+              <option value="Standard (B)">Standard (B)</option>
+              <option value="Organic Certified">Organic Certified</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Harvest Date</label>
+            <input type="date" id="fDate">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Traceability Details (Location, Pesticides, Transport)</label>
+        <textarea id="fDetails" rows="4" placeholder="Origin: Nagpur, Maharashtra. Transported via Cold-Chain. Zero synthetic pesticides used."></textarea>
+      </div>
+      
+      <button onclick="generateQR()" class="btn-primary">Generate Traceability QR</button>
+    </div>
+
+    <div class="qr-display">
+      <div id="qrcode"></div>
+      <p id="qrText" style="margin-top:1.5rem; color:var(--text-soft); font-weight:600; text-align:center;">
+        Generated QR Code will appear here
+      </p>
+    </div>
+  </div>
+</section>
+
+<section style="text-align:center; padding: 4rem 0; border-top: 1px solid #eee;">
+    <p style="color:var(--text-soft); font-weight: 500;">© 2026 AgriScan Transparency Project</p>
+    <p style="font-size: 0.8rem; opacity: 0.7;">Malla Reddy College of Engineering · Data Science Dept.</p>
+</section>
+
+<div class="scanner-fab" onclick="startScanner()">
+  <span>📱</span>
+  <span>SCAN TO VERIFY ORIGIN</span>
+</div>
+
+<div id="cameraOverlay">
+    <button style="position:absolute; top:20px; right:20px; background:white; border:none; width:40px; height:40px; border-radius:50%; cursor:pointer;" onclick="stopScanner()">✕</button>
+    <div id="reader"></div>
+    <p style="color:white; margin-top:20px; letter-spacing:1px;">ALIGN QR TO VERIFY</p>
+</div>
+
+<div id="resultModal" class="modal">
+    <div class="modal-content">
+        <div style="text-align:center;">
+            <div class="badge" style="background:var(--green-pale); color:var(--green-mid);">✓ Verified Authentic</div>
+            <h2 id="resName" style="font-family: 'Playfair Display', serif; font-size: 1.8rem; margin: 10px 0;">Product Name</h2>
+            <hr style="margin: 20px 0; border: none; border-top: 1px solid #eee;">
+        </div>
+
+        <div style="display:flex; justify-content:space-between; margin-bottom:15px;">
+            <span style="font-size:0.8rem; font-weight:700; color:var(--text-soft);">GRADE:</span>
+            <span id="resGrade" style="font-size:0.8rem; font-weight:700;">-</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:20px;">
+            <span style="font-size:0.8rem; font-weight:700; color:var(--text-soft);">HARVESTED:</span>
+            <span id="resDate" style="font-size:0.8rem; font-weight:700;">-</span>
+        </div>
+
+        <p id="resDetails" style="background:#f8f9f8; padding:1.5rem; border-radius:15px; font-size:0.95rem; line-height:1.6; color:var(--green-deep);"></p>
+        
+        <button onclick="closeModal()" style="margin-top:25px; width:100%; padding:1rem; border-radius:50px; background:var(--dark); color:white; border:none; cursor:pointer; font-weight:700;">Close Passport</button>
+    </div>
+</div>
+
+<script>
+// --- ANIMATION TRIGGER ---
+function reveal() {
+  const reveals = document.querySelectorAll(".reveal");
+  reveals.forEach(el => {
+    const windowHeight = window.innerHeight;
+    const elementTop = el.getBoundingClientRect().top;
+    if (elementTop < windowHeight - 100) el.classList.add("active");
+  });
+}
+window.addEventListener("scroll", reveal);
+window.onload = reveal;
+
+// --- ADMIN QR GENERATOR ---
+function generateQR() {
+    const name = document.getElementById('fName').value;
+    const grade = document.getElementById('fGrade').value;
+    const date = document.getElementById('fDate').value;
+    const details = document.getElementById('fDetails').value;
+    const container = document.getElementById('qrcode');
+
+    if(!name || !details || !date) return alert("All fields are required for transparency!");
+
+    // Pop animation
+    container.style.opacity = "0";
+    container.style.transform = "scale(0.8)";
+
+    setTimeout(() => {
+        container.innerHTML = "";
+        const data = JSON.stringify({ name, grade, date, details });
+
+        new QRCode(container, {
+            text: data,
+            width: 200,
+            height: 200,
+            colorDark : "#1a3a2a",
+            colorLight : "#ffffff"
+        });
+
+        document.getElementById('qrText').innerText = "Passport Ready for: " + name;
+        container.style.transition = "all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+        container.style.opacity = "1";
+        container.style.transform = "scale(1)";
+    }, 200);
+}
+
+// --- USER SCANNER ---
+let html5QrCode;
+
+function startScanner() {
+    document.getElementById('cameraOverlay').style.display = 'flex';
+    html5QrCode = new Html5Qrcode("reader");
+    const config = { fps: 15, qrbox: { width: 250, height: 250 } };
+
+    html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
+        try {
+            const data = JSON.parse(decodedText);
+            showResult(data);
+            stopScanner();
+        } catch (e) {
+            alert("Invalid AgriScan Security Code.");
+            stopScanner();
+        }
+    }).catch(err => {
+        alert("Camera required for scanning.");
+        document.getElementById('cameraOverlay').style.display = 'none';
+    });
+}
+
+function stopScanner() {
+    if(html5QrCode && html5QrCode.isScanning) {
+        html5QrCode.stop().then(() => {
+            document.getElementById('cameraOverlay').style.display = 'none';
+        });
+    } else {
+        document.getElementById('cameraOverlay').style.display = 'none';
+    }
+}
+
+function showResult(data) {
+    document.getElementById('resName').innerText = data.name;
+    document.getElementById('resGrade').innerText = data.grade;
+    document.getElementById('resDate').innerText = data.date;
+    document.getElementById('resDetails').innerText = data.details;
+
+    const modal = document.getElementById('resultModal');
+    modal.style.display = 'flex';
+    setTimeout(() => modal.classList.add('show'), 50);
+}
+
+function closeModal() {
+    const modal = document.getElementById('resultModal');
+    modal.classList.remove('show');
+    setTimeout(() => modal.style.display = 'none', 300);
+}
+</script>
+
+</body>
+</html>
